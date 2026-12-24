@@ -1,0 +1,87 @@
+# Puts a new release of Kubetaro in its cask: every day, or by hand (Actions > Update > Run
+# workflow) not to wait for the next day. It checks the SHA-256 of the Mac app and the cask
+# before it pushes, then starts the Tests workflow, which installs the app on a Mac.
+name: Update
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_ANALYTICS: 1
+
+defaults:
+  run:
+    # With pipefail.
+    shell: bash
+
+jobs:
+  kubetaro:
+    name: Kubetaro
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      # Pushes the cask.
+      contents: write
+      # Starts the tests: a push from a workflow does not.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for a new release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo samytsb/kubetaro --json tagName --jq .tagName)
+          version=${tag#v}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if grep -qxF "  version \"$version\"" Casks/kubetaro.rb; then
+            echo "The cask already has Kubetaro $version."
+            exit
+          fi
+          zip=Kubetaro-$version-macos-arm64.zip
+          cd "$RUNNER_TEMP"
+          gh release download "$tag" --repo samytsb/kubetaro \
+            --pattern "$zip" --pattern "$zip.sha256"
+          sha256sum --check "$zip.sha256"
+          echo "sha256=$(sha256sum "$zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Change the cask
+        if: steps.release.outputs.version
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: |
+          sed -i -e "s/^  version \".*\"$/  version \"$VERSION\"/" \
+            -e "s/^  sha256 \".*\"$/  sha256 \"$SHA256\"/" Casks/kubetaro.rb
+          git diff
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "feat: update Kubetaro to $VERSION" Casks/kubetaro.rb
+      - name: Check the cask
+        if: steps.release.outputs.version
+        run: |
+          export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
+          brew update
+          brew tap samytsb/tap "$GITHUB_WORKSPACE"
+          brew trust samytsb/tap
+          brew style samytsb/tap
+          brew audit --cask --online --except=signing,min_os,rosetta samytsb/tap/kubetaro
+      - name: Push it and start the tests
+        if: steps.release.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" \
+            "HEAD:$GITHUB_REF_NAME"
+          gh workflow run tests.yml --ref "$GITHUB_REF_NAME"

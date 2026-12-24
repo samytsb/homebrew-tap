@@ -15,3 +15,15 @@ To remove it, along with its settings, cache and logs:
 ```sh
 brew uninstall --zap --cask kubetaro
 ```
+
+## After a release of Kubetaro
+
+Nothing to do: every day, the Update workflow looks for a new release, checks it and changes the
+cask. To have it at once:
+
+```sh
+gh workflow run update.yml --repo samytsb/homebrew-tap
+```
+
+GitHub stops the daily run after 60 days without a commit here. It can be turned on again in
+Actions > Update.
