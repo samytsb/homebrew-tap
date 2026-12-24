@@ -1,6 +1,6 @@
 cask "kubetaro" do
-  version "0.3.0"
-  sha256 "701abab7fc4eabc85fed41c83e6d91d09f41c10bcffbd409cb928f8e5265c4f1"
+  version "0.4.0"
+  sha256 "767ca4f5caa37116dde5ce06f2aa90787eedb7bbca1bfc6825d2e01f479459b5"
 
   url "https://github.com/samytsb/kubetaro/releases/download/v#{version}/Kubetaro-#{version}-macos-arm64.zip"
   name "Kubetaro"
