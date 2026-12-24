@@ -28,8 +28,8 @@ jobs:
           brew tap samytsb/tap "$GITHUB_WORKSPACE"
           brew trust samytsb/tap
       - run: brew style samytsb/tap
-      # Not the signature: the app has none yet.
-      - run: brew audit --cask --online --except=signing samytsb/tap/kubetaro
+      # Not the signature: the app has none yet. Its Info.plist is read on macOS only.
+      - run: brew audit --cask --online --except=signing,min_os samytsb/tap/kubetaro
 
   install:
     name: Install on macOS
@@ -43,6 +43,7 @@ jobs:
           brew update
           brew tap samytsb/tap "$GITHUB_WORKSPACE"
           brew install --cask samytsb/tap/kubetaro
+      - run: brew audit --cask --online --except=signing samytsb/tap/kubetaro
       - name: The version of the cask is installed
         run: |
           installed=$(plutil -extract CFBundleShortVersionString raw /Applications/Kubetaro.app/Contents/Info.plist)
